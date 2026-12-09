@@ -18,8 +18,11 @@ public final class FB2Booklet extends ReaderBooklet {
     @Override
     public synchronized void start(URI contentURI) {
         stopReader();
+        if (contentURI != null) {
+            Log.INSTANCE.println("Reader request: " + contentURI.getScheme() + " path " + contentURI.getPath());
+        }
         try {
-            File book = bookFile(contentURI);
+            File book = bookFile(contentURI, USERSTORE);
             ProcessBuilder command = new ProcessBuilder(READER.getPath(), book.getPath());
             command.directory(READER_HOME);
             command.redirectErrorStream(true);
@@ -27,6 +30,7 @@ public final class FB2Booklet extends ReaderBooklet {
                 command.environment().put("DISPLAY", ":0");
             }
             final Process process = command.start();
+            Log.INSTANCE.println("Started HackedUpReader for " + book.getName());
             reader = process;
             Thread monitor = new Thread(new Runnable() {
                 @Override
@@ -41,19 +45,21 @@ public final class FB2Booklet extends ReaderBooklet {
         }
     }
 
-    private static File bookFile(URI uri) throws IOException {
-        if (uri == null || uri.getPath() == null
-                || (uri.getScheme() != null && !"file".equalsIgnoreCase(uri.getScheme()))
-                || uri.getAuthority() != null) {
-            throw new IOException("Expected a local file URI");
+    static File bookFile(URI uri, File userstore) throws IOException {
+        String path = uri == null ? null : uri.getPath();
+        if (path == null || !path.startsWith("/")) {
+            String scheme = uri == null ? "none" : uri.getScheme();
+            throw new IOException("Book URI has no absolute file path (scheme " + scheme + ")");
         }
-        File path = new File(uri.getPath()).getCanonicalFile();
-        if (!path.getPath().startsWith(USERSTORE.getCanonicalPath() + File.separator)
-                || !path.getName().toLowerCase(Locale.ROOT).endsWith(".fb2")
-                || !path.isFile()) {
-            throw new IOException("Expected an FB2 file on the Kindle userstore");
+        // Use the Kindle URI's path as a local filename, without dereferencing the URI.
+        File book = new File(path).getCanonicalFile();
+        if (!book.getPath().startsWith(userstore.getCanonicalPath() + File.separator)) {
+            throw new IOException("Book URI points outside the Kindle userstore");
         }
-        return path;
+        if (!book.getName().toLowerCase(Locale.ROOT).endsWith(".fb2") || !book.isFile()) {
+            throw new IOException("Book URI does not point to an existing FB2 file");
+        }
+        return book;
     }
 
     private void waitForReader(Process process) {
