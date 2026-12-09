@@ -2,13 +2,13 @@
     "items": [
         {
             "name": "Install FB2 Library Handler",
-            "action": "registry.sh",
+            "action": "./registry.sh",
             "params": "install",
             "exitmenu": true
         },
         {
             "name": "Remove FB2 Library Handler",
-            "action": "registry.sh",
+            "action": "./registry.sh",
             "params": "uninstall",
             "exitmenu": true
         }

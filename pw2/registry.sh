@@ -8,8 +8,31 @@ jar="$application/KPVBookletFB2.jar"
 backup=/var/local/kpvbooklet-fb2-appreg-before-install.db
 log="$package/registry.log"
 lock=/var/local/kpvbooklet-fb2.lock
+locked=0
 
 exec > "$log" 2>&1
+printf 'FB2 registry script started, UID %s\n' "$(id -u)"
+
+show_status() {
+    result=$?
+    if [ "$locked" -eq 1 ]; then
+        rm -f "$lock/candidate.jar" "$lock/previous.jar" "$lock/backup.db"
+        rmdir "$lock"
+    fi
+    if [ "$result" -eq 0 ]; then
+        message='FB2 setup complete. Restart Kindle.'
+    else
+        message='FB2 setup failed. Connect USB.'
+    fi
+    printf '%s\n' "$message"
+    if command -v eips >/dev/null 2>&1; then
+        eips 1 36 "$message" || :
+    fi
+}
+
+trap show_status EXIT
+trap 'exit 1' HUP INT TERM
+
 case "${1:-}" in
     install|uninstall) action=$1 ;;
     *) printf 'Usage: %s {install|uninstall}\n' "$0"; exit 2 ;;
@@ -25,12 +48,13 @@ if [ ! -w "$registry" ] || [ ! -w /var/local ]; then
 fi
 
 mkdir "$lock"
-trap 'rm -f "$lock/candidate.jar" "$lock/previous.jar" "$lock/backup.db"; rmdir "$lock"' EXIT
-trap 'exit 1' HUP INT TERM
+locked=1
 
 if [ "$action" = install ]; then
-    test -x /mnt/us/hackedupreader/bin/cr3
-    test -s "$package/KPVBookletFB2.jar"
+    if [ ! -x /mnt/us/hackedupreader/bin/cr3 ] || [ ! -s "$package/KPVBookletFB2.jar" ]; then
+        printf 'Missing HackedUpReader executable or KPVBooklet JAR.\n'
+        exit 1
+    fi
     if [ ! -s "$backup" ]; then
         (umask 077; sqlite3 -batch "$registry" ".backup $lock/backup.db")
         mv "$lock/backup.db" "$backup"
